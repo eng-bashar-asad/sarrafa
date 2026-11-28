@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" id="vp" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>TransMind</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0b1626">
@@ -75,6 +75,7 @@
   background:linear-gradient(115deg,transparent 30%,rgba(225,232,240,.10) 42%,rgba(255,255,255,.30) 50%,rgba(225,232,240,.10) 58%,transparent 70%) 0 0/300% 100%;animation:tmSweep 5s ease-in-out infinite}
 @keyframes tmSweep{0%{background-position:100% 0}100%{background-position:-100% 0}}
 @media (prefers-reduced-motion:reduce){:root[data-theme="transmind-black"] main::before,:root[data-theme="transmind-marble"] main::before{animation:none;opacity:0}}
+html{touch-action:manipulation}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.6}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--top)}
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--top);color:var(--top-ink);border-bottom:1px solid var(--line);
@@ -288,7 +289,7 @@ const saveUi = () => { try { localStorage.setItem("ui", JSON.stringify(ui)); } c
 
 // ---------- helpers ----------
 const $ = s => document.querySelector(s);
-const APP_VERSION = "39"; // keep in step with CACHE in sw.js
+const APP_VERSION = "40"; // keep in step with CACHE in sw.js
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // ponytail: money kept as JS numbers rounded to 2 decimals; upgrade path is integer minor units if amounts exceed ~1e13.
 const r2 = x => Math.round((+x + Number.EPSILON) * 100) / 100;
@@ -456,6 +457,8 @@ function route(fromData) {
   if (!(loaded.acc && loaded.ops && loaded.set)) { $("#app").innerHTML = `<div class="empty">جارِ تحميل البيانات…</div>`; return; }
   if (fromData === true && FORMS.has(name) && current === name) return;
   current = name;
+  // An app does not pinch-zoom; only the statement preview may (to read the small print).
+  $("#vp").content = `width=device-width,initial-scale=1,${name === "stmtpdf" ? "maximum-scale=4" : "maximum-scale=1,user-scalable=no"},viewport-fit=cover`;
   views[name]();
 }
 // Each screen is its own history entry, numbered by depth, so the phone's back goes exactly one step back.
