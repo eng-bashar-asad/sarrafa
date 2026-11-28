@@ -56,18 +56,18 @@
 /* Beige marble (from GoldMind «الرخام البيج»): beige marble canvas, cream cards in a thin matte-gold frame, espresso words,
    glossy brown bar and buttons, the TransMind logo in brown and gold over the marble. A light theme. */
 :root[data-theme="transmind-marble"]{--bg:#CDB693;--surface:rgba(250,243,228,.93);--ink:#2A2116;--muted:#4E4232;--line:#A88B55;--accent:#5a3a22;--accent-soft:#F0E4CC;
-  --brass:#7A5A22;--brass-soft:#F0E4CC;--top:linear-gradient(180deg,#6b4a2e 0%,#3e2412 55%,#2a180d 100%);--top-ink:#F3E3BF;
+  --brass:#7A5A22;--brass-soft:#F0E4CC;--top:#F3E8D2;--top-ink:#2A1C10;
   --ok:#3F6B47;--warn:#8a5a12;--bad:#8A3B32;--info:#3a5f8a;--g1:#F5EBD6;--g2:#FAF3E4;--g3:#F0E4CC;--g4:#EDE0C5;--sel:#f4e2a8;
   --hl:rgba(255,255,255,.75);--sh:rgba(90,66,26,.22);color-scheme:light}
-:root[data-theme="transmind-marble"] body{background:#CDB693 url("brand/marble-beige.jpg") 0 0/900px 900px repeat}
-:root[data-theme="transmind-marble"] body::after{opacity:.55;background:url("brand/transmind-marble.svg") center 45%/min(100vw,100vh,760px) no-repeat,#CDB693 url("brand/marble-beige.jpg") 0 0/900px 900px repeat}
+:root[data-theme="transmind-marble"] body{background:#CDB693 url("brand/marble-beige.jpg") 0 0/620px 620px repeat}
+:root[data-theme="transmind-marble"] body::after{opacity:.55;background:url("brand/transmind-marble.svg") center 45%/min(100vw,100vh,760px) no-repeat,#CDB693 url("brand/marble-beige.jpg") 0 0/620px 620px repeat}
 :root[data-theme="transmind-marble"] :is(.tile,.card,.pcard,.balbox){background:linear-gradient(160deg,rgba(252,247,236,.94),rgba(240,228,204,.9));border:1px solid rgba(184,149,74,.55);box-shadow:0 10px 26px -18px rgba(90,66,26,.55),inset 0 1px 0 rgba(255,255,255,.7)}
-:root[data-theme="transmind-marble"] .top{border-bottom:1px solid #b8954a;box-shadow:inset 0 1px 0 rgba(255,236,200,.35)}
+:root[data-theme="transmind-marble"] .top{border-bottom-color:rgba(184,149,74,.45)}
 :root[data-theme="transmind-marble"] :is(button.p,.auth-panel button.p){background:linear-gradient(180deg,#7a5434 0%,#4a2e1c 50%,#2a180d 100%);border-color:#2a180d;color:#F8F1E3;box-shadow:inset 0 1px 0 rgba(255,236,200,.45),0 4px 10px -4px rgba(42,24,13,.6)}
 :root[data-theme="transmind-marble"] :is(input,select,textarea){background:rgba(255,250,238,.95);border-color:#A88B55;color:#2A2116}
-:root[data-theme="transmind-marble"] .auth{background:#CDB693 url("brand/marble-beige.jpg") 0 0/900px 900px repeat}
+:root[data-theme="transmind-marble"] .auth{background:#CDB693 url("brand/marble-beige.jpg") 0 0/620px 620px repeat}
 :root[data-theme="transmind-marble"] .auth-panel{background:linear-gradient(180deg,rgba(250,243,228,.96),rgba(240,228,204,.98));border-top-color:#b8954a}
-:root[data-theme="transmind-marble"] .top :is(.homebtn,button){background:rgba(243,227,191,.12);border-color:rgba(217,188,120,.55);color:#F3E3BF}
+:root[data-theme="transmind-marble"] .top :is(.homebtn,button){background:rgba(255,250,240,.7);border-color:rgba(168,139,85,.6);color:#2A1C10}
 :root[data-theme="transmind-marble"] a{color:#6E5220}
 :root[data-theme="transmind-marble"] main::before{background-image:linear-gradient(115deg,transparent 30%,rgba(255,248,230,.10) 42%,rgba(255,250,238,.38) 50%,rgba(255,248,230,.10) 58%,transparent 70%);animation-duration:6s}
 /* Black + silver: a broad light sweeps across the whole screen so the motion is obvious. */
@@ -78,14 +78,22 @@
 html{touch-action:manipulation}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.6}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--top)}
-.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--top);color:var(--top-ink);border-bottom:1px solid var(--line);
-  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:8px}
-.top-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;max-width:1200px;margin-inline:auto}
-.brand{font-family:var(--f-display);font-size:20px}
-.status{font-size:12px;opacity:.85}
+/* Slim one-row header: translucent and blurred so the theme shows through; small brand, a status dot + version, small exit. */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;color:var(--top-ink);
+  background:color-mix(in srgb,var(--top) 72%,transparent);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);
+  border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent);
+  padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));padding-block:6px}
+.top-row{display:flex;align-items:center;gap:8px;max-width:1200px;margin-inline:auto;min-height:34px}
+.brand{font-family:var(--f-display);font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.brand img{width:22px;height:22px;border-radius:6px;vertical-align:-6px;margin-inline-end:6px}
+.top-end{display:flex;align-items:center;gap:8px;flex:none}
+.status{font-size:11px;opacity:.8;white-space:nowrap} .status:not(:empty)::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-inline-end:5px;vertical-align:1px}
+.status.bad::before{background:var(--bad)}
+.top button{min-height:0;padding:3px 10px;font-size:12px;border-radius:99px;background:transparent;border:1px solid color-mix(in srgb,var(--top-ink) 30%,transparent);color:var(--top-ink)}
+@media (max-width:560px){.brand .sub,.status .long{display:none}}
 .ic{width:18px;height:18px;fill:url(#gold);vertical-align:-3px;margin-inline-end:6px;filter:drop-shadow(0 1px 0 rgba(90,60,5,.18))}
 .ic.coin{width:26px;height:26px;vertical-align:-6px;margin-inline-end:4px}
-.homebtn{background:var(--surface);color:var(--top-ink);font-weight:600;padding:6px 12px;border-radius:99px}
+.top .homebtn{font-weight:600;padding:3px 10px 3px 12px} .top .homebtn .ic{width:15px;height:15px;margin-inline-end:4px}
 .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
 @media (min-width:700px){.tiles{grid-template-columns:repeat(4,1fr)}}
 .tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;min-height:130px;padding:16px;text-align:center;
@@ -229,7 +237,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M12 2 1 11.5h3V22h6v-6h4v6h6V11.5h3z"/></symbol>
 </svg>
 <header class="top">
-  <div class="top-row"><button type="button" id="homeBtn" class="homebtn" hidden><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>الرئيسية</button><span class="brand"><img src="brand/transmind-icon.svg" alt="" width="30" height="30" style="border-radius:8px;vertical-align:-8px;margin-inline-end:6px"> <bdi>TransMind</bdi> · الحوالات والأرصدة</span><span><span class="status" id="status">جارِ تحميل البيانات…</span> <button type="button" id="logout" hidden style="padding:2px 10px;font-size:12px">خروج</button></span></div>
+  <div class="top-row"><button type="button" id="homeBtn" class="homebtn" hidden><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>الرئيسية</button><span class="brand"><img src="brand/transmind-icon.svg" alt="" width="22" height="22"><bdi>TransMind</bdi><span class="sub"> · الحوالات والأرصدة</span></span><span class="top-end"><span class="status" id="status" role="status">جارِ التحميل…</span><button type="button" id="logout" hidden>خروج</button></span></div>
 </header>
 <main id="app"><div class="empty">جارِ تحميل البيانات…</div></main>
 
@@ -290,7 +298,7 @@ const saveUi = () => { try { localStorage.setItem("ui", JSON.stringify(ui)); } c
 
 // ---------- helpers ----------
 const $ = s => document.querySelector(s);
-const APP_VERSION = "41"; // keep in step with CACHE in sw.js
+const APP_VERSION = "42"; // keep in step with CACHE in sw.js
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // ponytail: money kept as JS numbers rounded to 2 decimals; upgrade path is integer minor units if amounts exceed ~1e13.
 const r2 = x => Math.round((+x + Number.EPSILON) * 100) / 100;
@@ -438,7 +446,8 @@ async function loadAll(tries = 3) {
   loaded = {acc:true, ops:true, set:true};
   setStatus("متصل · البيانات محفوظة"); route(true);
 }
-function setStatus(t) { $("#status").textContent = t ? t + " · الإصدار " + APP_VERSION : ""; }
+function setStatus(t) { const el = $("#status"); el.title = t; el.classList.toggle("bad", /خطأ/.test(t));
+  el.innerHTML = t ? `<span class="long">${esc(t)} · </span>الإصدار ${APP_VERSION}` : ""; }
 
 // Clean typed numbers on leaving a field: "01.8" -> "1.8", "007" -> "7".
 document.addEventListener("focusout", e => { const i = e.target; if (i.matches?.("input[inputmode=decimal]") && /^0\d/.test(i.value)) { i.value = i.value.replace(/^0+(?=\d)/, ""); i.dispatchEvent(new Event("input")); } });
