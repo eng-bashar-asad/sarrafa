@@ -168,12 +168,13 @@ body.auth main{max-width:none;padding:0;gap:0}
 .auth-panel .err{color:#ff8a80}
 /* Statement paper: an A4-wide white sheet in the preview (zoomed to fit the phone); printing shows only the sheet. */
 #pdfBox{overflow:hidden;min-width:0;width:100%} #pdfWrap{width:794px;margin-inline:auto}
+#pdfWrap.narrow #printArea{padding:20px 16px} #pdfWrap.narrow td:first-child{white-space:nowrap}
 #printArea{background:#fff;padding:40px 44px;box-shadow:0 6px 24px rgba(0,0,0,.35);border-radius:4px}
 @media print{
   @page{size:A4;margin:12mm}
   body *{visibility:hidden!important} #printArea,#printArea *{visibility:visible!important}
   #printArea{position:absolute;inset:0 0 auto 0;box-shadow:none;padding:0}
-  #pdfWrap{zoom:1!important;width:auto}
+  #pdfWrap{zoom:1!important;width:auto!important}
   html,body,body::after,main::before{background:#fff!important}
 }
 #printArea{font-family:"Times New Roman",Times,serif;color:#111;font-size:11pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -289,7 +290,7 @@ const saveUi = () => { try { localStorage.setItem("ui", JSON.stringify(ui)); } c
 
 // ---------- helpers ----------
 const $ = s => document.querySelector(s);
-const APP_VERSION = "40"; // keep in step with CACHE in sw.js
+const APP_VERSION = "41"; // keep in step with CACHE in sw.js
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // ponytail: money kept as JS numbers rounded to 2 decimals; upgrade path is integer minor units if amounts exceed ~1e13.
 const r2 = x => Math.round((+x + Number.EPSILON) * 100) / 100;
@@ -876,7 +877,7 @@ const loadScript = src => new Promise((ok, bad) => { if (document.querySelector(
   const el = document.createElement("script"); el.src = src; el.onload = ok; el.onerror = () => bad(new Error("تعذّر تحميل أداة PDF")); document.head.append(el); });
 async function statementPdf(paper, name) {
   await loadScript("vendor/html2canvas-1.4.1.min.js"); await loadScript("vendor/jspdf-2.5.2.umd.min.js");
-  const canvas = await html2canvas(paper, {scale:2, backgroundColor:"#ffffff", onclone: d => { d.getElementById("pdfWrap").style.zoom = 1; }});
+  const canvas = await html2canvas(paper, {scale:2, backgroundColor:"#ffffff", onclone: d => { const w = d.getElementById("pdfWrap"); w.style.zoom = 1; w.style.width = "794px"; w.classList.remove("narrow"); }});
   const pdf = new jspdf.jsPDF({unit:"mm", format:"a4"}), pageH = Math.floor(canvas.width * 297 / 210);
   for (let y = 0, n = 0; y < canvas.height; y += pageH, n++) { // one A4 page per slice of the picture
     const c = document.createElement("canvas"); c.width = canvas.width; c.height = Math.min(pageH, canvas.height - y);
@@ -895,7 +896,9 @@ views.stmtpdf = () => {
     <button type="button" id="pdf_print">طباعة</button><button type="button" id="pdf_back">رجوع</button></div></div>
     <div class="err" id="pdf_err" role="alert"></div>
     <div id="pdfBox"><div id="pdfWrap"><div id="printArea">${statementHtml(acc)}</div></div></div>`;
-  const fit = () => { const w = $("#pdfWrap"); if (w) w.style.zoom = Math.min(1, $("#pdfBox").clientWidth / 794); };
+  // On a phone the sheet is laid out narrower (540px) so it shrinks less and reads without zooming; the PDF file itself stays A4 (794px).
+  const fit = () => { const w = $("#pdfWrap"); if (!w) return; const bw = $("#pdfBox").clientWidth, W = bw < 794 ? 540 : 794;
+    w.style.width = W + "px"; w.classList.toggle("narrow", W < 794); w.style.zoom = Math.min(1, bw / W); };
   fit(); addEventListener("resize", fit);
   let file = null;
   const make = async btn => { const t = btn.textContent; btn.disabled = true; btn.textContent = "جارٍ تجهيز الملف…"; $("#pdf_err").textContent = "";
