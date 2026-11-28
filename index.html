@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="TransMind">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
-<script>try{const keep=["transmind","transmind-teal","transmind-black","transmind-chrome"];let t=localStorage.getItem("theme");if(!keep.includes(t)){t="transmind";localStorage.setItem("theme",t)}document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme="transmind"}</script>
+<script>try{const keep=["transmind","transmind-teal","transmind-black","transmind-beige","transmind-chrome"];let t=localStorage.getItem("theme");if(!keep.includes(t)){t="transmind";localStorage.setItem("theme",t)}document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme="transmind"}</script>
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
 <style>:root{box-sizing:border-box}body{margin:0;font:14px sans-serif}[hidden]{display:none!important}</style>
@@ -48,16 +48,22 @@
 :root[data-theme="transmind-black"] body,:root[data-theme="transmind-black"] body::after{background-color:#000000}
 :root[data-theme="transmind-black"] .tile{background:linear-gradient(160deg,rgba(28,28,28,0.55),rgba(0,0,0,0.5))}
 :root[data-theme="transmind-black"] body::after{background-image:url("brand/transmind-black.svg")}
+:root[data-theme="transmind-beige"]{--bg:#150b05;--surface:rgba(74,46,28,0.88);--ink:#eef2f6;--muted:#b9b9b0;--line:#6a4e30;--accent:#846a38;--accent-soft:#593d24;--brass:#f3e3bf;--brass-soft:#37261c;--top:#2a180d;--top-ink:#eef2f6;--ok:#4cc27a;--warn:#e0a63a;--bad:#ff6b61;--info:#7aa7ff;--g1:#543822;--g2:#2a180d;--g3:#3a2615;--g4:#3b2516;--sel:#3a3410;--hl:rgba(255,255,255,.06);--sh:rgba(0,0,0,.6);color-scheme:dark}
+:root[data-theme="transmind-beige"] body,:root[data-theme="transmind-beige"] body::after{background-color:#150b05}
+:root[data-theme="transmind-beige"] .tile{background:linear-gradient(160deg,rgba(74,46,28,0.55),rgba(21,11,5,0.5))}
+:root[data-theme="transmind-beige"] body::after{background-image:url("brand/transmind-beige.svg")}
 :root[data-theme="transmind-chrome"]{--bg:#0a0b0d;--surface:rgba(58,64,72,0.88);--ink:#eef2f6;--muted:#bfc5cc;--line:#70767e;--accent:#979ea5;--accent-soft:#50565d;--brass:#ffffff;--brass-soft:#2c2f33;--top:#1e2226;--top-ink:#eef2f6;--ok:#4cc27a;--warn:#e0a63a;--bad:#ff6b61;--info:#7aa7ff;--g1:#494f56;--g2:#1e2226;--g3:#33373b;--g4:#2e333a;--sel:#3a3410;--hl:rgba(255,255,255,.06);--sh:rgba(0,0,0,.6);color-scheme:dark}
 :root[data-theme="transmind-chrome"] body,:root[data-theme="transmind-chrome"] body::after{background-color:#0a0b0d}
 :root[data-theme="transmind-chrome"] .tile{background:linear-gradient(160deg,rgba(58,64,72,0.55),rgba(10,11,13,0.5))}
 :root[data-theme="transmind-chrome"] body::after{background-image:url("brand/transmind-chrome.svg")}
-:root[data-theme="transmind-black"] body::after{opacity:1}
-/* Black + silver: a broad silver light sweeps across the whole screen so the motion is obvious. */
-:root[data-theme="transmind-black"] main::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+:root[data-theme="transmind-black"] body::after,:root[data-theme="transmind-beige"] body::after{opacity:1}
+:root[data-theme="transmind-beige"]{--ink:#f5ecdb;--top-ink:#f5ecdb;--muted:#cdb994;--brass:#d9bc78;--accent:#a8864a;--line:#6b4f33}
+/* Black + silver and glossy brown: a broad light sweeps across the whole screen so the motion is obvious. */
+:root[data-theme="transmind-black"] main::before,:root[data-theme="transmind-beige"] main::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   background:linear-gradient(115deg,transparent 30%,rgba(225,232,240,.10) 42%,rgba(255,255,255,.30) 50%,rgba(225,232,240,.10) 58%,transparent 70%) 0 0/300% 100%;animation:tmSweep 5s ease-in-out infinite}
+:root[data-theme="transmind-beige"] main::before{background-image:linear-gradient(115deg,transparent 30%,rgba(243,227,191,.08) 42%,rgba(255,236,200,.24) 50%,rgba(243,227,191,.08) 58%,transparent 70%);animation-duration:6s}
 @keyframes tmSweep{0%{background-position:100% 0}100%{background-position:-100% 0}}
-@media (prefers-reduced-motion:reduce){:root[data-theme="transmind-black"] main::before{animation:none;opacity:0}}
+@media (prefers-reduced-motion:reduce){:root[data-theme="transmind-black"] main::before,:root[data-theme="transmind-beige"] main::before{animation:none;opacity:0}}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.6}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--top)}
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--top);color:var(--top-ink);border-bottom:1px solid var(--line);
@@ -242,7 +248,7 @@ const saveUi = () => { try { localStorage.setItem("ui", JSON.stringify(ui)); } c
 
 // ---------- helpers ----------
 const $ = s => document.querySelector(s);
-const APP_VERSION = "34"; // keep in step with CACHE in sw.js
+const APP_VERSION = "35"; // keep in step with CACHE in sw.js
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // ponytail: money kept as JS numbers rounded to 2 decimals; upgrade path is integer minor units if amounts exceed ~1e13.
 const r2 = x => Math.round((+x + Number.EPSILON) * 100) / 100;
@@ -452,7 +458,7 @@ views.balances = () => {
   $("#app").innerHTML = `${needAccounts()}
   <h1>الأرصدة</h1>
   <div class="grid"><div class="balbox"><small class="hint">مجموع «له» بالدولار</small><strong class="num pos">${fmt(totLah)} USD</strong></div>
-  <div class="balbox"><small class="hint">مجموع «عليه» بالدولار</small><strong class="num neg">${fmt(totAlayh)} USD</strong></div></div>
+  <div class="balbox"><small class="hint">الصافي بالدولار</small><strong class="num ${sideCls(totLah - totAlayh)}">${fmt(Math.abs(totLah - totAlayh))} USD</strong><small>${side(totLah - totAlayh) || "متوازن"}</small></div></div>
   <p class="hint">لكل شخص: الرصيد الموحّد بالدولار، وتحته رصيد كل عملة. «له» = مبلغ مستحق له عندنا، «عليه» = مبلغ مستحق علينا منه، والرقم بين قوسين = عليه. اضغط على العملة لفتح كشفها.</p>
   <div class="plist">${list.map(card).join("")}</div>`;
   document.querySelectorAll(".pcard").forEach(btn => btn.onclick = e => {
@@ -927,7 +933,7 @@ document.addEventListener("click", async e => { if (e.target.id !== "forceUpdate
   try { sessionStorage.setItem("updFrom", JSON.stringify({v:APP_VERSION, t:Date.now(), unlocked})); } catch {}
   try { for (const r of await navigator.serviceWorker?.getRegistrations?.() || []) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); } catch {}
   location.replace(location.pathname + "?v=" + Date.now() + "#home"); });
-const THEMES = [["transmind","كحلي (متحرك)"],["transmind-teal","فيروزي (متحرك)"],["transmind-black","أسود وفضي (متحرك)"],["transmind-chrome","كروم لامع (متحرك)"]];
+const THEMES = [["transmind","كحلي (متحرك)"],["transmind-teal","فيروزي (متحرك)"],["transmind-black","أسود وفضي (متحرك)"],["transmind-beige","بيج وذهبي وبني لامع (متحرك)"],["transmind-chrome","كروم لامع (متحرك)"]];
 document.addEventListener("click", e => { const b = e.target.closest("[data-theme-pick]"); if (!b) return;
   const t = b.dataset.themePick; if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
   try { t ? localStorage.setItem("theme", t) : localStorage.removeItem("theme"); } catch {}
