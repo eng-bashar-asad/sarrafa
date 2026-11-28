@@ -165,6 +165,32 @@ body.auth main{max-width:none;padding:0;gap:0}
 .auth-panel button{background:var(--accent-soft);border-color:var(--line);color:var(--ink);min-height:46px;font-size:16px}
 .auth-panel button.p{background:var(--accent);border-color:var(--accent);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35)}
 .auth-panel .err{color:#ff8a80}
+/* PDF statement: only #printArea is printed (A4); the phone's print dialog saves it as PDF. */
+#printArea{display:none}
+@media print{
+  @page{size:A4;margin:12mm}
+  body>*:not(#printArea),body::before,body::after,main::before{display:none!important}
+  html,body{background:#fff!important;color:#111!important}
+  #printArea{display:block;font-family:"Times New Roman",Times,serif;color:#111;font-size:11pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #printArea header{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #7A6640;padding-bottom:6px;margin-bottom:8px}
+  #printArea header img{width:48px;height:48px}
+  #printArea h1{font-size:20pt;margin:0} #printArea .sub{color:#555;font-size:10pt}
+  #printArea .meta{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;margin:6px 0 10px;font-size:10.5pt}
+  #printArea .meta span{color:#666;margin-inline-end:6px}
+  #printArea h2{font-size:13pt;margin:12px 0 4px;color:#5a3a22}
+  #printArea table{width:100%;border-collapse:collapse;font-size:10pt}
+  #printArea th,#printArea td{border:1px solid #bbb;padding:3px 5px;text-align:start;vertical-align:top}
+  #printArea th{background:#efe6d2;color:#222!important;font-weight:700}
+  #printArea td{color:#111}
+  #printArea .n{text-align:end;white-space:nowrap}
+  #printArea tr{break-inside:avoid} #printArea thead{display:table-header-group}
+  #printArea tfoot td{font-weight:700;background:#f6f1e6}
+  #printArea .pre td{background:#faf7f0;color:#444}
+  #printArea .fin{margin:6px 0 0;font-size:11.5pt}
+  #printArea .total{margin-top:14px;padding:8px 10px;border:2px solid #7A6640;border-radius:6px;font-size:13pt}
+  #printArea .pos{color:#1d6b3a} #printArea .neg{color:#a02a20}
+  #printArea .note{color:#666;font-size:9pt;margin-top:10px}
+}
 .banner{background:var(--brass-soft);border-radius:8px;padding:10px 14px;font-size:14px}
 dialog{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);padding:18px;max-width:min(460px,calc(100vw - 32px));width:100%}
 dialog::backdrop{background:rgba(0,0,0,.4)}
@@ -259,7 +285,7 @@ const saveUi = () => { try { localStorage.setItem("ui", JSON.stringify(ui)); } c
 
 // ---------- helpers ----------
 const $ = s => document.querySelector(s);
-const APP_VERSION = "36"; // keep in step with CACHE in sw.js
+const APP_VERSION = "37"; // keep in step with CACHE in sw.js
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // ponytail: money kept as JS numbers rounded to 2 decimals; upgrade path is integer minor units if amounts exceed ~1e13.
 const r2 = x => Math.round((+x + Number.EPSILON) * 100) / 100;
@@ -755,7 +781,7 @@ views.statement = () => {
         <button type="button" class="p" id="s_receipt" ${readOnly?"disabled":""}>تسجيل دفعة مستلمة من ${esc(acc.name)}</button>
         ${selOp && selOp.status !== "cancelled" && selOp.beneficiary && !selOp.delivered ? `<button type="button" id="s_deliver" ${readOnly?"disabled":""}>${selOp.to ? "سلّم الوسيط المبلغ للمستفيد (تسوية الحسابين)" : "تأكيد تسليم المستفيد " + esc(selOp.beneficiary)}</button>` : ""}
         ${selOp && selOp.status !== "cancelled" ? `<button type="button" class="d" id="s_cancel" ${readOnly?"disabled":""}>إلغاء العملية</button>` : ""}
-        <button type="button" id="s_dl">تنزيل الكشف (Excel)</button>
+        <button type="button" class="p" id="s_dl">تنزيل الكشف PDF</button>
       </div>
     </div>
     <div class="err" id="s_err" role="alert"></div>
@@ -793,25 +819,57 @@ views.statement = () => {
     await updateOp(o, {delivered:true, deliveredAt:Date.now(), entries:[...o.entries, ...settle]});
   };
   $("#s_receipt").onclick = () => { ui.moveAcc = acc.id; ui.moveCur = cur; saveUi(); location.hash = "#move"; };
-  $("#s_dl").onclick = () => downloadCsv(acc, cur, pre, shown, sumD, sumC, finalBal);
+  $("#s_dl").onclick = () => printStatement(acc);
 };
 async function updateOp(op, patch) {
   try { await patchOp(op, patch); }
   catch(err) { const el = $("#s_err") || $("#l_err"); if (el) el.textContent = "تعذّر حفظ التعديل: " + (err.message || err.code); }
 }
-async function downloadCsv(acc, cur, pre, rows, sumD, sumC, fin) {
-  const q = v => '"' + String(v ?? "").replace(/"/g,'""') + '"';
-  const lines = [["كشف حساب", acc.name + " · " + acc.country, cur].map(q).join(","),
-    ["العملية","التاريخ","النوع","البيان","مدين / عليه","دائن / له","الرصيد","الحالة"].map(q).join(","),
-    ["","","","رصيد سابق",0,0,fmtBal(pre),""].map(q).join(",")];
-  rows.forEach(e => lines.push([e.op.no, e.op.date, e.kind, e.desc, e.debit||0, e.credit||0, fmtBal(e.bal), RECON_LBL[e.recon||""]].map(q).join(",")));
-  lines.push(["","","","المجموع",sumD,sumC,fmtBal(fin),""].map(q).join(","));
-  lines.push(["","","","الرصيد كتابةً", words(fin) + " " + (CUR_NAMES[cur]||cur) + " " + side(fin)].map(q).join(","));
-  const data = "﻿" + lines.join("\r\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([data], {type:"text/csv;charset=utf-8"}));
-  a.download = `كشف-${acc.name}-${cur}.csv`; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+// Statement as PDF: a print-only page (every currency of the account, the chosen period) and the phone's own
+// "Save as PDF" in the print dialog. Arabic text needs the browser's shaping, so no PDF library.
+function printStatement(acc) {
+  const inRange = e => (!ui.stFrom || e.op.date >= ui.stFrom) && (!ui.stTo || e.op.date <= ui.stTo);
+  const all = allEntries().filter(e => e.acc === acc.id && !hiddenOp(e.op))
+    .sort((x,y) => (x.op.date||"").localeCompare(y.op.date||"") || (x.op.no-y.op.no) || (x.idx-y.idx));
+  const curs = settings.currencies.filter(c => all.some(e => e.cur === c));
+  const isFee = e => e.fee || e.kind === "عمولة";
+  // له (positive) = we owe him = «علينا»; عليه (negative) = he owes us = «لنا»
+  const ours = v => r2(v) < 0 ? "عليه (لنا)" : r2(v) > 0 ? "له (علينا)" : "متوازن";
+  const cls = v => r2(v) > 0 ? "pos" : r2(v) < 0 ? "neg" : "";
+  let usd = 0;
+  const sections = curs.map(cur => {
+    const rows = all.filter(e => e.cur === cur);
+    let pre = 0; rows.forEach(e => { if (ui.stFrom && e.op.date < ui.stFrom) pre = r2(pre + (e.credit||0) - (e.debit||0)); });
+    let run = pre, sOut = 0, sIn = 0, sFee = 0;
+    const body = rows.filter(inRange).map(e => {
+      const d = e.debit||0, c = e.credit||0; run = r2(run + c - d);
+      const fee = isFee(e) ? c - d : 0;
+      if (!isFee(e)) { sOut += d; sIn += c; } else sFee += fee;
+      return `<tr><td class="num">${esc(e.op.date)}</td><td class="num">${e.op.no}</td><td>${esc(e.kind)} · ${esc(e.desc)}${e.op.status==="cancelled"?" (ملغاة)":""}</td>
+        <td class="n num">${!isFee(e) && d ? fmt(d) : ""}</td><td class="n num">${!isFee(e) && c ? fmt(c) : ""}</td>
+        <td class="n num">${fee ? (fee < 0 ? "−" : "+") + fmt(Math.abs(fee)) : ""}</td><td class="n num ${cls(run)}">${fmtBal(run)}</td></tr>`;
+    }).join("");
+    usd += all.filter(e => e.cur === cur && (!ui.stTo || e.op.date <= ui.stTo)).reduce((t,e) => t + entryUsd(e), 0);
+    return `<h2>${esc(CUR_NAMES[cur]||cur)} (${esc(cur)})</h2>
+    <table><thead><tr><th>التاريخ</th><th>رقم</th><th>البيان</th><th class="n">صادر (عليه)</th><th class="n">وارد (له)</th><th class="n">العمولة</th><th class="n">الرصيد</th></tr></thead>
+    <tbody><tr class="pre"><td class="num">${esc(ui.stFrom||"")}</td><td></td><td>رصيد سابق</td><td></td><td></td><td></td><td class="n num ${cls(pre)}">${fmtBal(pre)}</td></tr>
+    ${body || `<tr><td colspan="7">لا توجد حركات ضمن الفترة</td></tr>`}</tbody>
+    <tfoot><tr><td colspan="3">المجموع</td><td class="n num">${fmt(r2(sOut))}</td><td class="n num">${fmt(r2(sIn))}</td><td class="n num">${sFee ? (sFee<0?"−":"+") + fmt(Math.abs(r2(sFee))) : ""}</td><td class="n num ${cls(run)}">${fmtBal(run)}</td></tr></tfoot></table>
+    <p class="fin ${cls(run)}">الرصيد النهائي بـ${esc(CUR_NAMES[cur]||cur)}: <b class="num">${fmt(Math.abs(run))} ${esc(cur)}</b> · ${ours(run)}<br><small>${esc(words(run))} ${esc(CUR_NAMES[cur]||cur)}</small></p>`;
+  }).join("");
+  usd = r5(usd);
+  const period = ui.stFrom || ui.stTo ? `من ${esc(ui.stFrom||"البداية")} إلى ${esc(ui.stTo||"اليوم")}` : "كل الفترات";
+  let el = $("#printArea"); if (!el) { el = document.createElement("div"); el.id = "printArea"; document.body.appendChild(el); }
+  el.innerHTML = `<header><div><h1>كشف حساب</h1><div class="sub">TransMind · الحوالات والأرصدة</div></div><img src="brand/transmind-icon.svg" alt=""></header>
+    <div class="meta"><div><span>الحساب</span><b>${esc(acc.name)}</b></div><div><span>البلد</span><b>${esc(acc.country||"")}</b></div>
+    <div><span>الفترة</span><b>${period}</b></div><div><span>تاريخ الطباعة</span><b class="num">${new Date().toLocaleString("en-GB",{timeZone:"Asia/Dubai"})}</b></div></div>
+    ${sections || "<p>لا توجد حركات لهذا الحساب.</p>"}
+    <div class="total ${cls(usd)}">الرصيد الإجمالي بالدولار (كل العملات): <b class="num">${fmt(Math.abs(usd))} USD</b> · ${ours(usd)}</div>
+    <p class="note">«صادر» = مبلغ سُجّل عليه، «وارد» = مبلغ سُجّل له، والعمولة بإشارتها. الرصيد بين قوسين = عليه.</p>`;
+  const t = document.title; document.title = `كشف حساب ${acc.name}`;
+  const done = () => { document.title = t; removeEventListener("afterprint", done); };
+  addEventListener("afterprint", done);
+  setTimeout(() => window.print(), 50); // let the logo load first
 }
 
 // ----- add reason dialog -----
