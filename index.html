@@ -288,7 +288,7 @@ const saveUi = () => { try { localStorage.setItem("ui", JSON.stringify(ui)); } c
 
 // ---------- helpers ----------
 const $ = s => document.querySelector(s);
-const APP_VERSION = "38"; // keep in step with CACHE in sw.js
+const APP_VERSION = "39"; // keep in step with CACHE in sw.js
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // ponytail: money kept as JS numbers rounded to 2 decimals; upgrade path is integer minor units if amounts exceed ~1e13.
 const r2 = x => Math.round((+x + Number.EPSILON) * 100) / 100;
@@ -850,14 +850,14 @@ function statementHtml(acc) {
       if (!isFee(e)) { sOut += d; sIn += c; } else sFee += fee;
       return `<tr><td class="num">${esc(e.op.date)}</td><td class="num">${e.op.no}</td><td>${esc(e.kind)} · ${esc(e.desc)}${e.op.status==="cancelled"?" (ملغاة)":""}</td>
         <td class="n num">${!isFee(e) && d ? fmt(d) : ""}</td><td class="n num">${!isFee(e) && c ? fmt(c) : ""}</td>
-        <td class="n num">${fee ? (fee < 0 ? "−" : "+") + fmt(Math.abs(fee)) : ""}</td><td class="n num ${cls(run)}">${fmtBal(run)}</td></tr>`;
+        <td class="n num">${fee ? fmtBal(fee) : ""}</td><td class="n num ${cls(run)}">${fmtBal(run)}</td></tr>`;
     }).join("");
     usd += all.filter(e => e.cur === cur && (!ui.stTo || e.op.date <= ui.stTo)).reduce((t,e) => t + entryUsd(e), 0);
     return `<h2>${esc(CUR_NAMES[cur]||cur)} (${esc(cur)})</h2>
-    <table><thead><tr><th>التاريخ</th><th>رقم</th><th>البيان</th><th class="n">صادر (عليه)</th><th class="n">وارد (له)</th><th class="n">العمولة</th><th class="n">الرصيد</th></tr></thead>
+    <table><thead><tr><th>التاريخ</th><th>رقم</th><th>البيان</th><th class="n">صادر (عليه)</th><th class="n">وارد (له)</th><th class="n">العمولة المخصومة</th><th class="n">الرصيد</th></tr></thead>
     <tbody><tr class="pre"><td class="num">${esc(ui.stFrom||"")}</td><td></td><td>رصيد سابق</td><td></td><td></td><td></td><td class="n num ${cls(pre)}">${fmtBal(pre)}</td></tr>
     ${body || `<tr><td colspan="7">لا توجد حركات ضمن الفترة</td></tr>`}</tbody>
-    <tfoot><tr><td colspan="3">المجموع</td><td class="n num">${fmt(r2(sOut))}</td><td class="n num">${fmt(r2(sIn))}</td><td class="n num">${sFee ? (sFee<0?"−":"+") + fmt(Math.abs(r2(sFee))) : ""}</td><td class="n num ${cls(run)}">${fmtBal(run)}</td></tr></tfoot></table>
+    <tfoot><tr><td colspan="3">المجموع</td><td class="n num">${fmt(r2(sOut))}</td><td class="n num">${fmt(r2(sIn))}</td><td class="n num">${sFee ? fmtBal(sFee) : ""}</td><td class="n num ${cls(run)}">${fmtBal(run)}</td></tr></tfoot></table>
     <p class="fin ${cls(run)}">الرصيد النهائي بـ${esc(CUR_NAMES[cur]||cur)}: <b class="num">${fmt(Math.abs(run))} ${esc(cur)}</b> · ${ours(run)}<br><small>${esc(words(run))} ${esc(CUR_NAMES[cur]||cur)}</small></p>`;
   }).join("");
   usd = r5(usd);
@@ -867,7 +867,7 @@ function statementHtml(acc) {
     <div><span>الفترة</span><b>${period}</b></div><div><span>تاريخ الطباعة</span><b class="num">${new Date().toLocaleString("en-GB",{timeZone:"Asia/Dubai"})}</b></div></div>
     ${sections || "<p>لا توجد حركات لهذا الحساب.</p>"}
     <div class="total ${cls(usd)}">الرصيد الإجمالي بالدولار (كل العملات): <b class="num">${fmt(Math.abs(usd))} USD</b> · ${ours(usd)}</div>
-    <p class="note">«صادر» = مبلغ سُجّل عليه، «وارد» = مبلغ سُجّل له، والعمولة بإشارتها. الرصيد بين قوسين = عليه.</p>`;
+    <p class="note">«صادر» = مبلغ سُجّل عليه، «وارد» = مبلغ سُجّل له، «العمولة المخصومة» = عمولة خُصمت من المبلغ فنقص بها ما عليه. الرقم بين قوسين = عليه.</p>`;
 }
 const loadScript = src => new Promise((ok, bad) => { if (document.querySelector(`script[src="${src}"]`)) return ok();
   const el = document.createElement("script"); el.src = src; el.onload = ok; el.onerror = () => bad(new Error("تعذّر تحميل أداة PDF")); document.head.append(el); });
