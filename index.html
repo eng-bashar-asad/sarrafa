@@ -298,7 +298,7 @@ const saveUi = () => { try { localStorage.setItem("ui", JSON.stringify(ui)); } c
 
 // ---------- helpers ----------
 const $ = s => document.querySelector(s);
-const APP_VERSION = "42"; // keep in step with CACHE in sw.js
+const APP_VERSION = "43"; // keep in step with CACHE in sw.js
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // ponytail: money kept as JS numbers rounded to 2 decimals; upgrade path is integer minor units if amounts exceed ~1e13.
 const r2 = x => Math.round((+x + Number.EPSILON) * 100) / 100;
@@ -470,6 +470,17 @@ function route(fromData) {
   // An app does not pinch-zoom; only the statement preview may (to read the small print).
   $("#vp").content = `width=device-width,initial-scale=1,${name === "stmtpdf" ? "maximum-scale=4" : "maximum-scale=1,user-scalable=no"},viewport-fit=cover`;
   views[name]();
+  syncHomeWatcher();
+}
+// Android back on home: the history guard below keeps the app open, but the phone still plays its "leave page" animation
+// (looks like the app closes and reopens). A CloseWatcher catches the back gesture before any navigation, so nothing moves.
+// Only on home: inner screens keep normal one-step back. Browsers without CloseWatcher fall back to the history guard.
+let homeWatcher = null;
+function syncHomeWatcher() {
+  if (!("CloseWatcher" in window)) return;
+  const want = current === "home" && !!me;
+  if (want && !homeWatcher) { try { homeWatcher = new CloseWatcher(); homeWatcher.onclose = () => { homeWatcher = null; syncHomeWatcher(); }; } catch { homeWatcher = null; } }
+  else if (!want && homeWatcher) { const w = homeWatcher; homeWatcher = null; w.onclose = null; w.destroy(); }
 }
 // Each screen is its own history entry, numbered by depth, so the phone's back goes exactly one step back.
 let navDepth = history.state?.d ?? 0, goingHome = false;
