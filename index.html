@@ -298,7 +298,7 @@ const saveUi = () => { try { localStorage.setItem("ui", JSON.stringify(ui)); } c
 
 // ---------- helpers ----------
 const $ = s => document.querySelector(s);
-const APP_VERSION = "45"; // keep in step with CACHE in sw.js
+const APP_VERSION = "46"; // keep in step with CACHE in sw.js
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // ponytail: money kept as JS numbers rounded to 2 decimals; upgrade path is integer minor units if amounts exceed ~1e13.
 const r2 = x => Math.round((+x + Number.EPSILON) * 100) / 100;
@@ -811,12 +811,22 @@ views.statement = () => {
         ${selOp ? ["ok","audit","err"].map(r => `<button type="button" data-recall="${r}" ${readOnly?"disabled":""}><span class="dot ${r}"></span> ${RECON_LBL[r]}</button>`).join("") : ""}
         <button type="button" class="p" id="s_receipt" ${readOnly?"disabled":""}>تسجيل دفعة مستلمة من ${esc(acc.name)}</button>
         ${selOp && selOp.status !== "cancelled" && selOp.beneficiary && !selOp.delivered ? `<button type="button" id="s_deliver" ${readOnly?"disabled":""}>${selOp.to ? "سلّم الوسيط المبلغ للمستفيد (تسوية الحسابين)" : "تأكيد تسليم المستفيد " + esc(selOp.beneficiary)}</button>` : ""}
+        ${canEditAmt(selOp) ? `<button type="button" id="s_edit" ${readOnly?"disabled":""}>تعديل المبلغ</button>` : ""}
         ${selOp && selOp.status !== "cancelled" ? `<button type="button" class="d" id="s_cancel" ${readOnly?"disabled":""}>إلغاء العملية</button>` : ""}
         <button type="button" class="p" id="s_dl">كشف PDF (معاينة ومشاركة)</button>
       </div>
     </div>
+    <div class="grid" id="s_editbox" hidden><label>المبلغ الجديد للعملية #${selOp?.no} (${esc(selOp?.cur||"")})<input id="s_newamt" inputmode="numeric" value="${selOp?.amount??""}"></label>
+      <div class="btns" style="align-self:end"><button type="button" class="p" id="s_editsave">حفظ التعديل</button></div></div>
     <div class="err" id="s_err" role="alert"></div>
   </div>`;
+  if ($("#s_edit")) $("#s_edit").onclick = () => { $("#s_editbox").hidden = false; $("#s_newamt").focus(); $("#s_newamt").select(); };
+  if ($("#s_editsave")) $("#s_editsave").onclick = async () => {
+    const amt = r5($("#s_newamt").value.replace(/,/g, ""));
+    if (!(amt > 0)) { $("#s_err").textContent = "المبلغ يجب أن يكون أكبر من الصفر"; return; }
+    if (amt === selOp.amount) { $("#s_editbox").hidden = true; return; }
+    $("#s_editsave").disabled = true; await updateOp(selOp, editedOp(selOp, amt));
+  };
   $("#s_acc").onchange = e => { ui.stAcc = e.target.value; ui.stCur = ""; ui.sel = null; views.statement(); };
   document.querySelectorAll("[data-cur]").forEach(c => c.onclick = () => { ui.stCur = c.dataset.cur; ui.sel = null; views.statement(); });
   document.querySelectorAll("[data-kind]").forEach(c => c.onclick = () => { ui.stType = c.dataset.kind; saveUi(); views.statement(); });
@@ -852,6 +862,32 @@ views.statement = () => {
   $("#s_receipt").onclick = () => { ui.moveAcc = acc.id; ui.moveCur = all ? "" : cur; saveUi(); location.hash = "#move"; };
   $("#s_dl").onclick = () => { ui.pdfAcc = acc.id; saveUi(); location.hash = "#stmtpdf"; };
 };
+// Edit the amount of a saved transfer or cash movement and keep its number: commission, payout and every line are
+// recalculated; each line keeps its own USD rate. Old→new amounts are kept in op.edits as an audit trail.
+// Not for delivered/cancelled ops (their settlement or reversal lines would no longer match).
+// ponytail: «قطع» ops are not editable yet; upgrade: the same recompute with the cut's own rate.
+const canEditAmt = o => !!o && o.status !== "cancelled" && !o.delivered && o.type !== "cut" && !!TYPE_LBL[o.type] && !(o.entries||[]).some(e => e.reversal || e.kind === "تسليم");
+function editedOp(o, amt) {
+  const fee = r5(amt * (o.feePct||0) / 100), oldFee = o.feeAmt || 0, nums = new Map();
+  const set = (a, b) => { if (a !== b) nums.set(fmt(a), fmt(b)); };
+  let entries, patch;
+  if (o.type === "transfer") {
+    const deduct = o.feeMode !== "top", send = deduct ? amt - fee : amt, total = deduct ? amt : amt + fee, toAmt = r5(send * (o.rate || 1));
+    set(deduct ? o.amount : o.amount + oldFee, total); set(o.payout ?? o.amount - oldFee, send); set(o.payoutTo ?? toAmt, toAmt); set(oldFee, fee);
+    entries = o.entries.map(e => e.fee ? {...e, credit:fee} : e.acc === o.to && e.credit ? {...e, credit:toAmt} : e.acc === o.from && e.debit ? {...e, debit:total} : e);
+    patch = {amount:amt, feeAmt:fee, payout:send, payoutTo:toAmt};
+  } else {
+    set(o.amount, amt); set(oldFee, fee);
+    entries = o.entries.map(e => e.fee ? {...e, debit:fee} : {...e, debit:e.debit ? amt : 0, credit:e.credit ? amt : 0});
+    patch = {amount:amt, feeAmt:fee};
+  }
+  const re = nums.size ? new RegExp([...nums.keys()].sort((a,b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g") : null;
+  entries = entries.filter(e => !e.fee || (e.debit || e.credit)).map(e => ({...e, recon:"", desc: re ? e.desc.replace(re, m => nums.get(m)) : e.desc}));
+  return {...patch, entries, edits:[...(o.edits||[]), {at:Date.now(), from:o.amount, to:amt}]};
+}
+{ const t = editedOp({type:"transfer", feeMode:"deduct", feePct:2, amount:1000, feeAmt:20, payout:980, payoutTo:980, rate:1, from:"a", to:"b",
+    entries:[{acc:"a",debit:1000,credit:0,desc:"حوالة 1,000 USD يُسلَّم 980 USD"},{acc:"a",fee:true,debit:0,credit:20,desc:"عمولة"},{acc:"b",debit:0,credit:980,desc:"واردة: 980 USD"}]}, 2000);
+  console.assert(t.entries[0].debit === 2000 && t.entries[1].credit === 40 && t.entries[2].credit === 1960 && t.entries[0].desc === "حوالة 2,000 USD يُسلَّم 1,960 USD", "editedOp"); }
 async function updateOp(op, patch) {
   try { await patchOp(op, patch); }
   catch(err) { const el = $("#s_err") || $("#l_err"); if (el) el.textContent = "تعذّر حفظ التعديل: " + (err.message || err.code); }
