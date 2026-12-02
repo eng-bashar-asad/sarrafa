@@ -287,7 +287,7 @@ const DEFAULT_SETTINGS = {
 const CUR_NAMES = {USD:"دولار أمريكي",AED:"درهم إماراتي",EGP:"جنيه مصري",EUR:"يورو",SYP:"ليرة سورية"};
 const RECON = ["", "ok", "audit", "err"];
 const RECON_LBL = {"":"بدون", ok:"مطابقة نهائية", audit:"تدقيق", err:"خطأ"};
-const TYPE_LBL = {transfer:"حوالة", receipt:"استلام دفعة", deposit:"إيداع نقدي", withdraw:"سحب نقدي", cover:"تغطية رصيد", settle:"تسوية", cut:"قطع"};
+const TYPE_LBL = {transfer:"حوالة", receipt:"استلام دفعة", deposit:"إيداع نقدي", withdraw:"سحب نقدي", cover:"تغطية رصيد", settle:"تسوية", cut:"قطع", convert:"تحويل الرصيد لعملة واحدة"};
 
 // ---------- state ----------
 let sb = null, me = null, accounts = [], ops = [], settings = structuredClone(DEFAULT_SETTINGS);
@@ -298,7 +298,7 @@ const saveUi = () => { try { localStorage.setItem("ui", JSON.stringify(ui)); } c
 
 // ---------- helpers ----------
 const $ = s => document.querySelector(s);
-const APP_VERSION = "47"; // keep in step with CACHE in sw.js
+const APP_VERSION = "48"; // keep in step with CACHE in sw.js
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // ponytail: money kept as JS numbers rounded to 2 decimals; upgrade path is integer minor units if amounts exceed ~1e13.
 const r2 = x => Math.round((+x + Number.EPSILON) * 100) / 100;
@@ -781,6 +781,19 @@ views.statement = () => {
     </tr>`;
   }).join("");
   const selOp = ops.find(o => o.no === ui.sel);
+  // Convert every currency of this person into one (owner, 2 Dec): preview at today's rates; saving writes one operation
+  // that zeroes each other currency and adds its value in the chosen one. A payment of all or part is then a normal receipt.
+  const open = curs.filter(c => r2(b[c]||0)), tgt = settings.currencies.includes(ui.convCur) ? ui.convCur : (settings.currencies.includes("AED") ? "AED" : curs[0]);
+  const conv = open.filter(c => c !== tgt).map(c => ({c, v:b[c], rate:rateOf(c, tgt), to:r5(b[c] * rateOf(c, tgt))}));
+  const convTotal = r5(r2(b[tgt]||0) + conv.reduce((t,x) => t + x.to, 0)), convOk = conv.length && conv.every(x => x.rate > 0);
+  const convBox = all && open.length > 1 ? `<div class="card"><h2 style="margin:0">الرصيد كله بعملة واحدة</h2>
+    <label>العملة<select id="s_conv">${curOpts(tgt)}</select></label>
+    <div class="summary">${conv.map(x => `<span>${fmtBal(x.v)} ${esc(x.c)} × ${x.rate ? fmtRate(x.rate) : "؟"}</span><span class="num">${fmtBal(x.to)} ${esc(tgt)}</span>`).join("")}
+      ${r2(b[tgt]||0) ? `<span>رصيد ${esc(tgt)} الحالي</span><span class="num">${fmtBal(b[tgt])} ${esc(tgt)}</span>` : ""}
+      <span><b>المجموع بـ${esc(CUR_NAMES[tgt]||tgt)} (بسعر اليوم)</b></span><span class="num big ${sideCls(convTotal)}">${fmtBal(convTotal)} ${esc(tgt)} ${side(convTotal)}</span></div>
+    ${convOk ? "" : `<p class="err">لا يوجد سعر اليوم لإحدى العملات. أضفه من «أسعار اليوم والإعدادات».</p>`}
+    <div class="btns"><button type="button" class="p" id="s_convgo" ${readOnly||!convOk?"disabled":""}>تحويل كل العملات إلى ${esc(tgt)} وتسجيلها</button></div>
+    <p class="hint">بعد التحويل يصبح رصيده بعملة واحدة، ثم سجّل ما سلّمه (كله أو جزءاً منه) من «تسجيل دفعة مستلمة».</p></div>` : "";
   $("#app").innerHTML = `
   <div class="head">
     <div style="display:flex;flex-direction:column;gap:8px;min-width:0">
@@ -790,6 +803,7 @@ views.statement = () => {
     </div>
     <div class="balbox"><small class="hint">${all?"الصافي بالدولار (كل العملات)":"الرصيد · "+esc(CUR_NAMES[cur]||cur)} ${ui.stTo?"حتى "+esc(ui.stTo):"الحالي"}</small><strong class="num ${sideCls(finalBal)}">${fmt(Math.abs(finalBal))} ${esc(fcur)}</strong><span class="pill ${finalBal<0?"bad":finalBal>0?"ok":""}">${finalBal<0?"عليه":finalBal>0?"له":"متوازن"}</span></div>
   </div>
+  ${convBox}
   <div class="card">
     <div class="grid">
       <label>من تاريخ<input type="date" id="s_from" value="${esc(ui.stFrom)}"></label>
@@ -813,21 +827,36 @@ views.statement = () => {
         ${selOp ? ["ok","audit","err"].map(r => `<button type="button" data-recall="${r}" ${readOnly?"disabled":""}><span class="dot ${r}"></span> ${RECON_LBL[r]}</button>`).join("") : ""}
         <button type="button" class="p" id="s_receipt" ${readOnly?"disabled":""}>تسجيل دفعة مستلمة من ${esc(acc.name)}</button>
         ${selOp && selOp.status !== "cancelled" && selOp.beneficiary && !selOp.delivered ? `<button type="button" id="s_deliver" ${readOnly?"disabled":""}>${selOp.to ? "سلّم الوسيط المبلغ للمستفيد (تسوية الحسابين)" : "تأكيد تسليم المستفيد " + esc(selOp.beneficiary)}</button>` : ""}
-        ${canEditAmt(selOp) ? `<button type="button" id="s_edit" ${readOnly?"disabled":""}>تعديل المبلغ</button>` : ""}
+        ${canEditAmt(selOp) ? `<button type="button" id="s_edit" ${readOnly?"disabled":""}>تعديل المبلغ أو العمولة</button>` : ""}
         ${selOp && selOp.status !== "cancelled" ? `<button type="button" class="d" id="s_cancel" ${readOnly?"disabled":""}>إلغاء العملية</button>` : ""}
         <button type="button" class="p" id="s_dl">كشف PDF (معاينة ومشاركة)</button>
       </div>
     </div>
-    <div class="grid" id="s_editbox" hidden><label>المبلغ الجديد للعملية #${selOp?.no} (${esc(selOp?.cur||"")})<input id="s_newamt" inputmode="numeric" value="${selOp?.amount??""}"></label>
+    <div class="grid" id="s_editbox" hidden><label>مبلغ العملية #${selOp?.no} (${esc(selOp?.cur||"")})<input id="s_newamt" inputmode="numeric" value="${selOp?.amount??""}"></label>
+      <label>مبلغ العمولة (${esc(selOp?.cur||"")}) · اتركه ليُحسب بنفس النسبة<input id="s_newfee" inputmode="numeric" value="${selOp?.feeAmt||0}"></label>
       <div class="btns" style="align-self:end"><button type="button" class="p" id="s_editsave">حفظ التعديل</button></div></div>
     <div class="err" id="s_err" role="alert"></div>
   </div>`;
+  if ($("#s_conv")) $("#s_conv").onchange = e => { ui.convCur = e.target.value; saveUi(); views.statement(); };
+  if ($("#s_convgo")) $("#s_convgo").onclick = async () => {
+    const btn = $("#s_convgo"); btn.disabled = true;
+    const entries = conv.map(x => ({acc:acc.id, cur:x.c, debit:x.v > 0 ? r2(x.v) : 0, credit:x.v < 0 ? r2(-x.v) : 0, kind:"تحويل عملة", recon:"",
+      desc:`تحويل رصيد ${fmtBal(x.v)} ${x.c} إلى ${tgt} بسعر ${fmtRate(x.rate)} = ${fmtBal(x.to)} ${tgt}`}));
+    const add = r5(conv.reduce((t,x) => t + x.to, 0));
+    entries.push({acc:acc.id, cur:tgt, debit:add < 0 ? -add : 0, credit:add > 0 ? add : 0, kind:"تحويل عملة", recon:"", desc:`مقابل تحويل ${conv.map(x => x.c).join(" و")} إلى ${tgt} بسعر اليوم`});
+    stampUsd(entries, {});
+    const op = {type:"convert", date:today(), createdAt:Date.now(), status:"active", note:"", amount:Math.abs(add), cur:tgt, from:acc.id, entries};
+    try { await saveOp(op); ui.stCur = ALL; route(true); }
+    catch(err) { $("#s_err").textContent = "تعذّر الحفظ: " + (err.message || err.code || "خطأ"); btn.disabled = false; }
+  };
   if ($("#s_edit")) $("#s_edit").onclick = () => { $("#s_editbox").hidden = false; $("#s_newamt").focus(); $("#s_newamt").select(); };
   if ($("#s_editsave")) $("#s_editsave").onclick = async () => {
     const amt = r5($("#s_newamt").value.replace(/,/g, ""));
     if (!(amt > 0)) { $("#s_err").textContent = "المبلغ يجب أن يكون أكبر من الصفر"; return; }
-    if (amt === selOp.amount) { $("#s_editbox").hidden = true; return; }
-    $("#s_editsave").disabled = true; await updateOp(selOp, editedOp(selOp, amt));
+    const feeTxt = $("#s_newfee").value.replace(/,/g, "").trim(), feeTyped = feeTxt !== "" && r5(feeTxt) !== (selOp.feeAmt||0), fee = feeTyped ? r5(feeTxt) : undefined;
+    if (feeTyped && !(fee >= 0 && fee < amt)) { $("#s_err").textContent = "العمولة يجب أن تكون بين 0 والمبلغ"; return; }
+    if (amt === selOp.amount && !feeTyped) { $("#s_editbox").hidden = true; return; }
+    $("#s_editsave").disabled = true; await updateOp(selOp, editedOp(selOp, amt, fee));
   };
   $("#s_acc").onchange = e => { ui.stAcc = e.target.value; ui.stCur = ""; ui.sel = null; views.statement(); };
   document.querySelectorAll("[data-cur]").forEach(c => c.onclick = () => { ui.stCur = c.dataset.cur; ui.sel = null; views.statement(); });
@@ -861,35 +890,49 @@ views.statement = () => {
                     {acc:o.to, cur:o.tocur, ur:benE?.ur, debit:o.payoutTo, credit:0, kind:"تسليم", desc:txt, recon:""}];
     await updateOp(o, {delivered:true, deliveredAt:Date.now(), entries:[...o.entries, ...settle]});
   };
-  $("#s_receipt").onclick = () => { ui.moveAcc = acc.id; ui.moveCur = all ? "" : cur; saveUi(); location.hash = "#move"; };
+  $("#s_receipt").onclick = () => { ui.moveAcc = acc.id; ui.moveCur = all ? (open.length === 1 ? open[0] : "") : cur; saveUi(); location.hash = "#move"; };
   $("#s_dl").onclick = () => { ui.pdfAcc = acc.id; saveUi(); location.hash = "#stmtpdf"; };
 };
 // Edit the amount of a saved transfer or cash movement and keep its number: commission, payout and every line are
 // recalculated; each line keeps its own USD rate. Old→new amounts are kept in op.edits as an audit trail.
 // Not for delivered/cancelled ops (their settlement or reversal lines would no longer match).
 // ponytail: «قطع» ops are not editable yet; upgrade: the same recompute with the cut's own rate.
-const canEditAmt = o => !!o && o.status !== "cancelled" && !o.delivered && o.type !== "cut" && !!TYPE_LBL[o.type] && !(o.entries||[]).some(e => e.reversal || e.kind === "تسليم");
-function editedOp(o, amt) {
-  const fee = r5(amt * (o.feePct||0) / 100), oldFee = o.feeAmt || 0, nums = new Map();
-  const set = (a, b) => { if (a !== b) nums.set(fmt(a), fmt(b)); };
+const EDITABLE = ["transfer","receipt","deposit","withdraw","cover","settle"];
+const canEditAmt = o => !!o && o.status !== "cancelled" && !o.delivered && EDITABLE.includes(o.type) && !(o.entries||[]).some(e => e.reversal || e.kind === "تسليم");
+// fee given = the commission typed by hand (its % is derived); otherwise the op's own % is applied to the new amount.
+function editedOp(o, amt, fee) {
+  fee = fee === undefined ? r5(amt * (o.feePct||0) / 100) : r5(fee);
+  const pct = amt ? +(fee / amt * 100).toFixed(3) : 0, oldFee = o.feeAmt || 0;
+  // Numbers in a description are swapped in the order they were written, so two equal old numbers (e.g. amount and payout
+  // before a commission is added) can each get their own new value.
+  const seq = (txt, pairs) => { let pos = 0; for (const [a, b] of pairs) { const k = typeof a === "number" ? fmt(a) : a, at = txt.indexOf(k, pos);
+    if (at < 0) continue; const v = typeof b === "number" ? fmt(b) : b; txt = txt.slice(0, at) + v + txt.slice(at + k.length); pos = at + v.length; } return txt; };
+  const pctPair = [o.feePct + "%", pct + "%"];
   let entries, patch;
   if (o.type === "transfer") {
     const deduct = o.feeMode !== "top", send = deduct ? amt - fee : amt, total = deduct ? amt : amt + fee, toAmt = r5(send * (o.rate || 1));
-    set(deduct ? o.amount : o.amount + oldFee, total); set(o.payout ?? o.amount - oldFee, send); set(o.payoutTo ?? toAmt, toAmt); set(oldFee, fee);
-    entries = o.entries.map(e => e.fee ? {...e, credit:fee} : e.acc === o.to && e.credit ? {...e, credit:toAmt} : e.acc === o.from && e.debit ? {...e, debit:total} : e);
-    patch = {amount:amt, feeAmt:fee, payout:send, payoutTo:toAmt};
+    const oTotal = deduct ? o.amount : o.amount + oldFee, oSend = o.payout ?? o.amount - oldFee, oTo = o.payoutTo ?? oSend;
+    entries = o.entries.map(e => e.fee ? {...e, credit:fee, desc:seq(e.desc, [pctPair, [oTotal, total]])}
+      : e.acc === o.to && e.credit ? {...e, credit:toAmt, desc:seq(e.desc, [[oTo, toAmt]])}
+      : e.acc === o.from && e.debit ? {...e, debit:total, desc:seq(e.desc, [[oTotal, total], [oSend, send], ...(o.cur !== o.tocur ? [[oTo, toAmt]] : [])])} : e);
+    if (fee && !entries.some(e => e.fee)) entries.splice(1, 0, {acc:o.from, cur:o.cur, ur:o.entries[0].ur, debit:0, credit:fee, kind:"عمولة", fee:true, desc:`عمولة الوسيط ${pct}% على حوالة ${o.beneficiary||""}`});
+    patch = {amount:amt, feeAmt:fee, feePct:pct, payout:send, payoutTo:toAmt};
   } else {
-    set(o.amount, amt); set(oldFee, fee);
-    entries = o.entries.map(e => e.fee ? {...e, debit:fee} : {...e, debit:e.debit ? amt : 0, credit:e.credit ? amt : 0});
-    patch = {amount:amt, feeAmt:fee};
+    entries = o.entries.map(e => e.fee ? {...e, debit:fee, desc:seq(e.desc, [pctPair, [o.amount, amt]])} : {...e, debit:e.debit ? amt : 0, credit:e.credit ? amt : 0, desc:seq(e.desc, [[o.amount, amt]])});
+    if (fee && !entries.some(e => e.fee)) entries.push({acc:o.from, cur:o.cur, ur:o.entries[0].ur, debit:fee, credit:0, kind:"عمولة", fee:true, desc:`عمولة ${pct}% ${o.entries[0].desc}`});
+    patch = {amount:amt, feeAmt:fee, feePct:pct};
   }
-  const re = nums.size ? new RegExp([...nums.keys()].sort((a,b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g") : null;
-  entries = entries.filter(e => !e.fee || (e.debit || e.credit)).map(e => ({...e, recon:"", desc: re ? e.desc.replace(re, m => nums.get(m)) : e.desc}));
-  return {...patch, entries, edits:[...(o.edits||[]), {at:Date.now(), from:o.amount, to:amt}]};
+  entries = entries.filter(e => !e.fee || (e.debit || e.credit)).map(e => ({...e, recon:""}));
+  return {...patch, entries, edits:[...(o.edits||[]), {at:Date.now(), from:o.amount, to:amt, feeFrom:oldFee, feeTo:fee}]};
 }
 { const t = editedOp({type:"transfer", feeMode:"deduct", feePct:2, amount:1000, feeAmt:20, payout:980, payoutTo:980, rate:1, from:"a", to:"b",
     entries:[{acc:"a",debit:1000,credit:0,desc:"حوالة 1,000 USD يُسلَّم 980 USD"},{acc:"a",fee:true,debit:0,credit:20,desc:"عمولة"},{acc:"b",debit:0,credit:980,desc:"واردة: 980 USD"}]}, 2000);
-  console.assert(t.entries[0].debit === 2000 && t.entries[1].credit === 40 && t.entries[2].credit === 1960 && t.entries[0].desc === "حوالة 2,000 USD يُسلَّم 1,960 USD", "editedOp"); }
+  console.assert(t.entries[0].debit === 2000 && t.entries[1].credit === 40 && t.entries[2].credit === 1960 && t.entries[0].desc === "حوالة 2,000 USD يُسلَّم 1,960 USD", "editedOp");
+  const f = editedOp({...t, entries:t.entries, amount:2000, feeAmt:40, feePct:2, payout:1960, payoutTo:1960}, 2000, 100);
+  console.assert(f.entries[1].credit === 100 && f.entries[2].credit === 1900 && f.feePct === 5, "editedOp fee");
+  const z = editedOp({type:"transfer", feeMode:"deduct", feePct:0, amount:500, feeAmt:0, payout:500, payoutTo:500, rate:1, from:"a", to:"b", cur:"AED", tocur:"AED",
+    entries:[{acc:"a",debit:500,credit:0,desc:"حوالة 500 AED يُسلَّم 500 AED"},{acc:"b",debit:0,credit:500,desc:"واردة: 500 AED"}]}, 500, 50);
+  console.assert(z.entries[0].desc === "حوالة 500 AED يُسلَّم 450 AED" && z.entries[1].credit === 50 && z.entries[2].credit === 450, "editedOp add fee"); }
 async function updateOp(op, patch) {
   try { await patchOp(op, patch); }
   catch(err) { const el = $("#s_err") || $("#l_err"); if (el) el.textContent = "تعذّر حفظ التعديل: " + (err.message || err.code); }
