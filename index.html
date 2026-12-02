@@ -298,7 +298,7 @@ const saveUi = () => { try { localStorage.setItem("ui", JSON.stringify(ui)); } c
 
 // ---------- helpers ----------
 const $ = s => document.querySelector(s);
-const APP_VERSION = "49"; // keep in step with CACHE in sw.js
+const APP_VERSION = "50"; // keep in step with CACHE in sw.js
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // ponytail: money kept as JS numbers rounded to 2 decimals; upgrade path is integer minor units if amounts exceed ~1e13.
 const r2 = x => Math.round((+x + Number.EPSILON) * 100) / 100;
@@ -872,6 +872,7 @@ views.statement = () => {
         <button type="button" class="p" id="s_receipt" ${readOnly?"disabled":""}>تسجيل دفعة مستلمة من ${esc(acc.name)}</button>
         ${selOp && selOp.status !== "cancelled" && selOp.beneficiary && !selOp.delivered ? `<button type="button" id="s_deliver" ${readOnly?"disabled":""}>${selOp.to ? "سلّم الوسيط المبلغ للمستفيد (تسوية الحسابين)" : "تأكيد تسليم المستفيد " + esc(selOp.beneficiary)}</button>` : ""}
         ${canEditAmt(selOp) ? `<button type="button" id="s_edit" ${readOnly?"disabled":""}>تعديل المبلغ أو العمولة</button>` : ""}
+        ${selOp && selOp.status === "cancelled" && !selOp.feeRefunded && selOp.entries.some(e => e.fee && !e.reversal) ? `<button type="button" class="d" id="s_refund" ${readOnly?"disabled":""}>إلغاء العمولة أيضاً (${fmt(selOp.feeAmt||0)})</button>` : ""}
         ${selOp && selOp.status !== "cancelled" ? `<button type="button" class="d" id="s_cancel" ${readOnly?"disabled":""}>إلغاء العملية</button>` : ""}
         <button type="button" class="p" id="s_dl">كشف PDF (معاينة ومشاركة)</button>
       </div>
@@ -924,6 +925,11 @@ views.statement = () => {
     await updateOp(selOp, {entries});
   });
   if ($("#s_cancel")) $("#s_cancel").onclick = () => openCancel(selOp);
+  // An op cancelled while keeping its commission: reverse the commission lines later, on request.
+  if ($("#s_refund")) $("#s_refund").onclick = async () => {
+    const rev = selOp.entries.filter(e => e.fee && !e.reversal).map(e => ({acc:e.acc, cur:e.cur, ur:e.ur, debit:e.credit||0, credit:e.debit||0, kind:"إلغاء", reversal:true, desc:`إلغاء عمولة: ${e.desc}`, recon:""}));
+    $("#s_refund").disabled = true; await updateOp(selOp, {feeRefunded:true, entries:[...selOp.entries, ...rev]});
+  };
   if ($("#s_deliver")) $("#s_deliver").onclick = async () => {
     const o = selOp;
     if (!o.to) { await updateOp(o, {delivered:true, deliveredAt:Date.now()}); return; } // older transfers: status only
@@ -1110,7 +1116,7 @@ function openCancel(op) {
   $("#cancelInfo").textContent = (op.entries[0]?.desc || "") + " · سيُسجَّل قيد عكسي لكل سطر، وتبقى العملية محفوظة في السجل.";
   const hasFee = op.entries.some(e => e.fee);
   $("#refundWrap").hidden = !hasFee;
-  $("#refundFee").checked = false;
+  $("#refundFee").checked = hasFee; // owner: a cancelled op should leave no commission (untick to keep it)
   $("#refundLbl").textContent = hasFee ? `إرجاع العمولة (${fmt(op.feeAmt||0)} ${op.cur})` : "";
   $("#cancelReason").value = ""; $("#cancelErr").textContent = "";
   $("#cancelDlg").showModal();
