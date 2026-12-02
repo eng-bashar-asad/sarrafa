@@ -287,7 +287,7 @@ const DEFAULT_SETTINGS = {
 const CUR_NAMES = {USD:"دولار أمريكي",AED:"درهم إماراتي",EGP:"جنيه مصري",EUR:"يورو",SYP:"ليرة سورية"};
 const RECON = ["", "ok", "audit", "err"];
 const RECON_LBL = {"":"بدون", ok:"مطابقة نهائية", audit:"تدقيق", err:"خطأ"};
-const TYPE_LBL = {transfer:"حوالة", receipt:"استلام دفعة", deposit:"إيداع نقدي", withdraw:"سحب نقدي", cover:"تغطية رصيد", settle:"تسوية", cut:"قطع", convert:"تحويل الرصيد لعملة واحدة"};
+const TYPE_LBL = {transfer:"حوالة", receipt:"استلام دفعة", deposit:"إيداع نقدي", withdraw:"سحب نقدي", cover:"تغطية رصيد", settle:"تسوية", cut:"قطع", convert:"تحويل الرصيد لعملة واحدة", handover:"تسليم بين حسابين"};
 
 // ---------- state ----------
 let sb = null, me = null, accounts = [], ops = [], settings = structuredClone(DEFAULT_SETTINGS);
@@ -298,7 +298,7 @@ const saveUi = () => { try { localStorage.setItem("ui", JSON.stringify(ui)); } c
 
 // ---------- helpers ----------
 const $ = s => document.querySelector(s);
-const APP_VERSION = "48"; // keep in step with CACHE in sw.js
+const APP_VERSION = "49"; // keep in step with CACHE in sw.js
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // ponytail: money kept as JS numbers rounded to 2 decimals; upgrade path is integer minor units if amounts exceed ~1e13.
 const r2 = x => Math.round((+x + Number.EPSILON) * 100) / 100;
@@ -640,15 +640,22 @@ views.move = () => {
   <h1>حركة نقدية <span class="num hint">#${nextNo()}</span></h1>
   <form class="card" id="mf" novalidate>
     <div class="grid">
-      <label>نوع الحركة<select id="m_type"><option value="receipt">استلام دفعة من الحساب (قبض)</option><option value="deposit">إيداع نقدي</option><option value="withdraw">سحب / صرف نقدي</option><option value="cover">تغطية رصيد</option><option value="settle">تسوية</option></select></label>
+      <label>نوع الحركة<select id="m_type"><option value="receipt">استلام دفعة من الحساب (قبض)</option><option value="deposit">إيداع نقدي</option><option value="withdraw">سحب / صرف نقدي</option><option value="cover">تغطية رصيد</option><option value="settle">تسوية</option><option value="handover">تسليم مبلغ من الحساب إلى مستلم</option></select></label>
       <label>التاريخ<input type="date" id="m_date" value="${today()}"></label>
-      <label>الحساب<select id="m_acc">${accOpts(ui.moveAcc||"")}</select></label>
+      <label><span id="m_acclbl">الحساب</span><select id="m_acc">${accOpts(ui.moveAcc||"")}</select></label>
+    </div>
+    <div class="grid" id="m_hand" hidden>
+      <label>المستلم (الحساب الذي قبض المبلغ)<select id="m_rcv">${accOpts("")}</select></label>
+      <label>عملة حساب الدافع<select id="m_pcur">${curOpts("USD")}</select></label>
+      <label><span id="m_ratelbl">السعر</span><input id="m_rate" inputmode="decimal"></label>
+      <label>العمولة<select id="m_feeon"><option value="payer">لصالح الدافع (تُضاف إلى ما له)</option><option value="rcv">على المستلم (تُضاف إلى ما عليه)</option></select></label>
     </div>
     <div class="grid">
       <label>المبلغ والعملة<span class="pair"><input id="m_amt" inputmode="numeric" placeholder="0"><select id="m_cur">${curOpts("USD")}</select></span></label>
       <label>الجهة<select id="m_side"><option value="credit">دائن / له (يزيد رصيده عندنا)</option><option value="debit">مدين / عليه (ينقص رصيده)</option></select></label>
       <label>عمولة % (اختياري)<input id="m_fee" inputmode="decimal" placeholder="0"></label>
     </div>
+    <div class="summary" id="m_sum" hidden></div>
     <label>سبب التحويل<select id="m_reason">${reasonOpts()}</select></label>
     <label>البيان / الملاحظات<textarea id="m_note" maxlength="300" placeholder="مثلاً: نقداً باليد، أو إيداع عن طريق زيد"></textarea></label>
     <div class="err" id="m_err" role="alert"></div>
@@ -657,7 +664,28 @@ views.move = () => {
   const f = id => $("#" + id);
   if (ui.moveCur) f("m_cur").value = ui.moveCur;
   ui.moveAcc = ui.moveCur = ""; saveUi();
-  f("m_type").onchange = () => { f("m_side").value = f("m_type").value === "withdraw" ? "debit" : "credit"; };
+  // «تسليم»: the payer handed money to another account on our behalf → payer له (in his own currency, at the typed rate),
+  // recipient عليه (in the currency he received). Commission goes to the payer or is charged to the recipient.
+  const hand = () => f("m_type").value === "handover";
+  const inv = () => rateOf(f("m_cur").value, f("m_pcur").value) < 1; // rate typed the desk way (>= 1)
+  const effRate = () => { const v = +f("m_rate").value; return v > 0 ? (inv() ? 1 / v : v) : 0; };
+  const setRate = () => { const r = rateOf(f("m_cur").value, f("m_pcur").value), a = f("m_cur").value, b = f("m_pcur").value;
+    f("m_ratelbl").textContent = a === b ? "السعر" : inv() ? `السعر: كم ${a} لكل 1 ${b}` : `السعر: كم ${b} لكل 1 ${a}`;
+    f("m_rate").value = fmtRate(r && r < 1 ? 1 / r : r); calcH(); };
+  const handCalc = () => { const A = r5(f("m_amt").value.replace(/,/g,"")), rate = effRate(), pct = +f("m_fee").value || 0, P = r5(A * rate);
+    const onPayer = f("m_feeon").value === "payer", fee = onPayer ? r5(P * pct / 100) : r5(A * pct / 100);
+    return {A, rate, pct, P, fee, onPayer}; };
+  const calcH = () => { if (!hand()) return; const c = handCalc(), C = f("m_cur").value, PC = f("m_pcur").value;
+    f("m_sum").innerHTML = !(c.A > 0) ? `<span>أدخل المبلغ لعرض الحساب</span><span></span>` :
+      `<span>للدافع (له)</span><span class="num big">${fmt(c.onPayer ? c.P + c.fee : c.P)} ${esc(PC)}</span>
+       <span>على المستلم (عليه)</span><span class="num big">${fmt(c.onPayer ? c.A : c.A + c.fee)} ${esc(C)}</span>
+       <span>تشمل عمولة ${esc(c.pct)}%</span><span class="num">${fmt(c.fee)} ${esc(c.onPayer ? PC : C)}</span>`; };
+  const showHand = () => { const h = hand(); f("m_hand").hidden = f("m_sum").hidden = !h; f("m_side").closest("label").hidden = h;
+    f("m_acclbl").textContent = h ? "الدافع (الحساب الذي سلّم المبلغ)" : "الحساب"; if (h) setRate(); };
+  ["m_amt","m_fee","m_rate","m_feeon"].forEach(id => f(id).addEventListener("input", calcH));
+  f("m_cur").addEventListener("change", () => hand() && setRate()); f("m_pcur").onchange = setRate; f("m_feeon").onchange = calcH;
+  f("m_acc").addEventListener("change", () => { const bal = balances()[f("m_acc").value] || {}, c = Object.keys(bal).find(k => r2(bal[k])); if (c && hand()) { f("m_pcur").value = c; setRate(); } });
+  f("m_type").onchange = () => { f("m_side").value = f("m_type").value === "withdraw" ? "debit" : "credit"; showHand(); };
   f("mf").onsubmit = async e => {
     e.preventDefault(); f("m_err").textContent = ""; f("m_ok").textContent = "";
     const amt = r5(f("m_amt").value.replace(/,/g,"")), fee = +f("m_fee").value, acc = f("m_acc").value, cur = f("m_cur").value, type = f("m_type").value, sd = f("m_side").value;
@@ -665,7 +693,23 @@ views.move = () => {
     if (!acc) errs.push("اختر الحساب");
     if (!(amt > 0)) errs.push("المبلغ يجب أن يكون أكبر من الصفر");
     if (!(fee >= 0 && fee < 100)) errs.push("نسبة العمولة بين 0 و 100");
+    if (hand()) { const rcv = f("m_rcv").value; if (!rcv) errs.push("اختر المستلم"); if (rcv && rcv === acc) errs.push("المستلم يجب أن يختلف عن الدافع"); if (!(effRate() > 0)) errs.push("السعر يجب أن يكون أكبر من الصفر"); }
     if (errs.length) { f("m_err").textContent = errs.join(" · "); return; }
+    if (hand()) {
+      const c = handCalc(), rcv = f("m_rcv").value, PC = f("m_pcur").value, note = withReason("m");
+      const desc = `سلّم ${accName(acc)} مبلغ ${fmt(c.A)} ${cur} إلى ${accName(rcv)}` + (cur !== PC ? ` بسعر ${f("m_rate").value.trim()} = ${fmt(c.P)} ${PC}` : "") + (note ? " · " + note : "");
+      const entries = [{acc, cur:PC, debit:0, credit:c.P, kind:"تسليم", desc, recon:""}];
+      if (c.fee > 0 && c.onPayer) entries.push({acc, cur:PC, debit:0, credit:c.fee, kind:"عمولة", fee:true, desc:`عمولة ${c.pct}% لصالح ${accName(acc)} على ${desc}`, recon:""});
+      entries.push({acc:rcv, cur, debit:c.A, credit:0, kind:"تسليم", desc:`قبض من ${accName(acc)}: ${fmt(c.A)} ${cur}` + (note ? " · " + note : ""), recon:""});
+      if (c.fee > 0 && !c.onPayer) entries.push({acc:rcv, cur, debit:c.fee, credit:0, kind:"عمولة", fee:true, desc:`عمولة ${c.pct}% على ${accName(rcv)}`, recon:""});
+      stampUsd(entries, cur === PC ? {[cur]:usdRateOf(cur)} : pairUsdRates(cur, PC, c.rate));
+      const op = {reason:$("#m_reason").value, type:"handover", date:f("m_date").value || today(), createdAt:Date.now(), status:"active", note, amount:c.A, cur, tocur:PC, rate:c.rate, rateTxt:f("m_rate").value.trim(), feePct:c.pct, feeAmt:c.fee, feeOn:c.onPayer ? "payer" : "rcv", from:acc, to:rcv, entries};
+      const btn = f("mf").querySelector("button[type=submit]"); btn.disabled = true;
+      try { await saveOp(op); f("m_ok").textContent = `حُفظ التسليم #${op.no}`; f("m_amt").value = ""; f("m_note").value = ""; f("m_reason").value = ""; calcH(); }
+      catch(err) { f("m_err").textContent = "تعذّر الحفظ: " + (err.message || err.code || "خطأ"); }
+      finally { btn.disabled = readOnly; }
+      return;
+    }
     const note = withReason("m"), feeAmt = r5(amt * fee / 100);
     const desc = `${TYPE_LBL[type]} ${fmt(amt)} ${cur}` + (note ? " · " + note : "");
     const entries = [{acc, cur, debit: sd==="debit"?amt:0, credit: sd==="credit"?amt:0, kind:TYPE_LBL[type], desc, recon:""}];
