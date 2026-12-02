@@ -298,7 +298,7 @@ const saveUi = () => { try { localStorage.setItem("ui", JSON.stringify(ui)); } c
 
 // ---------- helpers ----------
 const $ = s => document.querySelector(s);
-const APP_VERSION = "46"; // keep in step with CACHE in sw.js
+const APP_VERSION = "47"; // keep in step with CACHE in sw.js
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // ponytail: money kept as JS numbers rounded to 2 decimals; upgrade path is integer minor units if amounts exceed ~1e13.
 const r2 = x => Math.round((+x + Number.EPSILON) * 100) / 100;
@@ -764,6 +764,8 @@ views.statement = () => {
   const sumD = r2(shown.reduce((s,e)=>s+(e.debit||0),0)), sumC = r2(shown.reduce((s,e)=>s+(e.credit||0),0));
   // colour per operation, in order of appearance
   const colour = {}; let ci = 0; let prevNo = null;
+  // Balances run oldest→newest; the table shows newest on top (owner, 2 Dec), lines of one operation in their own order.
+  shown = shown.slice().sort((x,y) => (y.op.date||"").localeCompare(x.op.date||"") || (y.op.no-x.op.no) || (x.idx-y.idx));
   const body = shown.map(e => {
     if (colour[e.op.no] === undefined) colour[e.op.no] = ci++ % 4;
     const first = e.op.no !== prevNo; prevNo = e.op.no;
@@ -799,8 +801,8 @@ views.statement = () => {
     <div class="scroll"><table class="st" style="min-width:${all?940:820}px">
       <thead><tr><th>العملية</th><th>التاريخ</th><th>البيان</th><th class="n">مدين / عليه</th><th class="n">دائن / له</th><th class="n">${all?"رصيد العملة":"الرصيد"}</th>${all?`<th class="n">الصافي بالدولار</th>`:""}<th>الحالة</th></tr></thead>
       <tbody>
-        <tr><td></td><td class="num">${esc(ui.stFrom||"")}</td><td>رصيد سابق</td><td class="n num">0</td><td class="n num">0</td><td class="n num ${all?"":sideCls(pre)}">${all?Object.entries(preC).filter(([,v])=>r2(v)).map(([c,v])=>fmtBal(v)+" "+esc(c)).join("<br>"):fmtBal(pre)}</td>${all?`<td class="n num ${sideCls(pre)}">${fmtBal(pre)}</td>`:""}<td></td></tr>
         ${body || `<tr><td colspan="${all?8:7}" class="empty">لا توجد حركات ضمن الفترة المحددة</td></tr>`}
+        <tr><td></td><td class="num">${esc(ui.stFrom||"")}</td><td>رصيد سابق</td><td class="n num">0</td><td class="n num">0</td><td class="n num ${all?"":sideCls(pre)}">${all?Object.entries(preC).filter(([,v])=>r2(v)).map(([c,v])=>fmtBal(v)+" "+esc(c)).join("<br>"):fmtBal(pre)}</td>${all?`<td class="n num ${sideCls(pre)}">${fmtBal(pre)}</td>`:""}<td></td></tr>
       </tbody>
       <tfoot><tr><td colspan="3">المجموع · <span class="num">${shown.length}</span> سجل</td>${all?`<td colspan="2"></td><td class="n num">${curs.filter(c=>r2(runC[c]||0)).map(c=>`<span class="${sideCls(runC[c])}">${fmtBal(runC[c])} ${esc(c)}</span>`).join("<br>")}</td>`:`<td class="n num">${fmt(sumD)}</td><td class="n num">${fmt(sumC)}</td><td class="n num ${sideCls(finalBal)}">${fmtBal(finalBal)}</td>`}${all?`<td class="n num ${sideCls(finalBal)}">${fmtBal(finalBal)}</td>`:""}<td></td></tr></tfoot>
     </table></div>
@@ -915,12 +917,12 @@ function statementHtml(acc) {
       return `<tr><td class="num">${esc(e.op.date)}</td><td class="num">${e.op.no}</td><td>${esc(e.kind)} · ${esc(e.desc)}${e.op.status==="cancelled"?" (ملغاة)":""}</td>
         <td class="n num">${!isFee(e) && d ? fmt(d) : ""}</td><td class="n num">${!isFee(e) && c ? fmt(c) : ""}</td>
         <td class="n num">${fee ? fmtBal(fee) : ""}</td><td class="n num ${cls(run)}">${fmtBal(run)}</td></tr>`;
-    }).join("");
+    }).reverse().join(""); // newest on top, like the screen
     usd += all.filter(e => e.cur === cur && (!ui.stTo || e.op.date <= ui.stTo)).reduce((t,e) => t + entryUsd(e), 0);
     return `<h2>${esc(CUR_NAMES[cur]||cur)} (${esc(cur)})</h2>
     <table><thead><tr><th>التاريخ</th><th>رقم</th><th>البيان</th><th class="n">صادر (عليه)</th><th class="n">وارد (له)</th><th class="n">العمولة المخصومة</th><th class="n">الرصيد</th></tr></thead>
-    <tbody><tr class="pre"><td class="num">${esc(ui.stFrom||"")}</td><td></td><td>رصيد سابق</td><td></td><td></td><td></td><td class="n num ${cls(pre)}">${fmtBal(pre)}</td></tr>
-    ${body || `<tr><td colspan="7">لا توجد حركات ضمن الفترة</td></tr>`}</tbody>
+    <tbody>${body || `<tr><td colspan="7">لا توجد حركات ضمن الفترة</td></tr>`}
+    <tr class="pre"><td class="num">${esc(ui.stFrom||"")}</td><td></td><td>رصيد سابق</td><td></td><td></td><td></td><td class="n num ${cls(pre)}">${fmtBal(pre)}</td></tr></tbody>
     <tfoot><tr><td colspan="3">المجموع</td><td class="n num">${fmt(r2(sOut))}</td><td class="n num">${fmt(r2(sIn))}</td><td class="n num">${sFee ? fmtBal(sFee) : ""}</td><td class="n num ${cls(run)}">${fmtBal(run)}</td></tr></tfoot></table>
     <p class="fin ${cls(run)}">الرصيد النهائي بـ${esc(CUR_NAMES[cur]||cur)}: <b class="num">${fmt(Math.abs(run))} ${esc(cur)}</b> · ${ours(run)}<br><small>${esc(words(run))} ${esc(CUR_NAMES[cur]||cur)}</small></p>`;
   }).join("");
